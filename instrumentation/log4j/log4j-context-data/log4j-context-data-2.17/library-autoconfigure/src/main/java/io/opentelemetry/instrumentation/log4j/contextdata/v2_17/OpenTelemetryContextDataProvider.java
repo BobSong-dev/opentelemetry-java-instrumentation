@@ -79,7 +79,7 @@ public final class OpenTelemetryContextDataProvider implements ContextDataProvid
       return preserveApplicationValues(staticContextData);
     }
 
-    Map<String, String> contextData = new HashMap<>(staticContextData);
+    Map<String, String> contextData = new HashMap<>(preserveApplicationValues(staticContextData));
     if (spanContext.isValid()
         && !ThreadContext.containsKey(contextDataKeys.getSpanIdKey())
         && !ThreadContext.containsKey(contextDataKeys.getTraceFlagsKey())) {
@@ -90,12 +90,14 @@ public final class OpenTelemetryContextDataProvider implements ContextDataProvid
 
     if (addBaggage) {
       for (Map.Entry<String, BaggageEntry> entry : baggage.asMap().entrySet()) {
-        // prefix all baggage values to avoid clashes with existing context
-        contextData.put("baggage." + entry.getKey(), entry.getValue().getValue());
+        String key = "baggage." + entry.getKey();
+        if (!ThreadContext.containsKey(key)) {
+          contextData.put(key, entry.getValue().getValue());
+        }
       }
     }
 
-    return preserveApplicationValues(contextData);
+    return contextData;
   }
 
   private static Map<String, String> preserveApplicationValues(Map<String, String> data) {

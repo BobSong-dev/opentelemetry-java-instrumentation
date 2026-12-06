@@ -14,8 +14,14 @@ import io.opentelemetry.instrumentation.log4j.contextdata.ListAppender;
 import io.opentelemetry.instrumentation.log4j.contextdata.Log4j2BaggageTest;
 import io.opentelemetry.instrumentation.testing.junit.InstrumentationExtension;
 import io.opentelemetry.instrumentation.testing.junit.LibraryInstrumentationExtension;
+import java.util.concurrent.atomic.AtomicReference;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.ThreadContext;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.Logger;
+import org.apache.logging.log4j.core.appender.AbstractAppender;
+import org.apache.logging.log4j.spi.ObjectThreadContextMap;
+import org.apache.logging.log4j.spi.ReadOnlyThreadContextMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -31,25 +37,47 @@ class LibraryLog4j2BaggageTest extends Log4j2BaggageTest {
   @Test
   void preservesApplicationBaggage() {
     Baggage baggage = Baggage.builder().put("collision", "otel").put("other", "other").build();
-    ThreadContext.put("baggage.collision", "application");
+    ReadOnlyThreadContextMap threadContextMap = ThreadContext.getThreadContextMap();
+    Object applicationValue;
+    if (threadContextMap instanceof ObjectThreadContextMap) {
+      applicationValue = 123;
+      ((ObjectThreadContextMap) threadContextMap).putValue("baggage.collision", applicationValue);
+    } else {
+      applicationValue = "application";
+      ThreadContext.put("baggage.collision", (String) applicationValue);
+    }
+    Logger logger = (Logger) LogManager.getLogger("TestLogger");
+    AtomicReference<Object> eventValue = new AtomicReference<>();
+    AbstractAppender appender =
+        new AbstractAppender("rawEvent", null, null, true) {
+          @Override
+          public void append(LogEvent event) {
+            eventValue.set(event.getContextData().getValue("baggage.collision"));
+          }
+        };
+    appender.start();
+    logger.addAppender(appender);
     try (Scope ignored = baggage.makeCurrent()) {
       Span span =
           testing.runWithSpan(
               "test",
               () -> {
-                LogManager.getLogger("TestLogger").info("collision");
+                logger.info("collision");
                 return Span.current();
               });
+      assertThat(eventValue.get()).isEqualTo(applicationValue);
       assertThat(ListAppender.get().getEvents())
           .satisfiesExactly(event -> {
             assertThat(event.getContextData())
-                .containsEntry("baggage.collision", "application")
+                .containsEntry("baggage.collision", applicationValue.toString())
                 .containsEntry("baggage.other", "other")
                 .containsEntry("trace_id", span.getSpanContext().getTraceId())
                 .containsEntry("span_id", span.getSpanContext().getSpanId())
                 .containsEntry("trace_flags", span.getSpanContext().getTraceFlags().asHex());
           });
     } finally {
+      logger.removeAppender(appender);
+      appender.stop();
       ThreadContext.clearAll();
     }
   }
