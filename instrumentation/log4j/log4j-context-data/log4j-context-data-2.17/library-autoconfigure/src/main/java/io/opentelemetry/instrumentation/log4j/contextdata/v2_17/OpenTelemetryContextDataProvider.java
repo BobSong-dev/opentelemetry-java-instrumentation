@@ -79,7 +79,10 @@ public final class OpenTelemetryContextDataProvider implements ContextDataProvid
       return preserveApplicationValues(staticContextData);
     }
 
-    Map<String, String> contextData = new HashMap<>(preserveApplicationValues(staticContextData));
+    Map<String, String> contextData = new HashMap<>(staticContextData);
+    if (!ThreadContext.isEmpty()) {
+      contextData.keySet().removeIf(ThreadContext::containsKey);
+    }
     if (spanContext.isValid()
         && !ThreadContext.containsKey(contextDataKeys.getSpanIdKey())
         && !ThreadContext.containsKey(contextDataKeys.getTraceFlagsKey())) {
