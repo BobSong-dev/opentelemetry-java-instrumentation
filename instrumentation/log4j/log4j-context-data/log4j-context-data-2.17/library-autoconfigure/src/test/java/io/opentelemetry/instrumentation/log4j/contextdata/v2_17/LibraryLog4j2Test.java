@@ -21,6 +21,7 @@ import org.apache.logging.log4j.core.LogEvent;
 import org.apache.logging.log4j.core.Logger;
 import org.apache.logging.log4j.core.appender.AbstractAppender;
 import org.apache.logging.log4j.spi.ObjectThreadContextMap;
+import org.apache.logging.log4j.spi.ReadOnlyThreadContextMap;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 
@@ -40,8 +41,16 @@ class LibraryLog4j2Test extends Log4j2Test {
 
   static void assertSpanAndFlagsPreserved(
       InstrumentationExtension testing, String traceKey, String spanKey, String flagsKey) {
-    Object spanValue = 123;
-    ((ObjectThreadContextMap) ThreadContext.getThreadContextMap()).putValue(spanKey, spanValue);
+    Logger logger = (Logger) LogManager.getLogger("TestLogger");
+    ReadOnlyThreadContextMap threadContextMap = ThreadContext.getThreadContextMap();
+    Object spanValue;
+    if (threadContextMap instanceof ObjectThreadContextMap) {
+      spanValue = 123;
+      ((ObjectThreadContextMap) threadContextMap).putValue(spanKey, spanValue);
+    } else {
+      spanValue = "application span";
+      ThreadContext.put(spanKey, (String) spanValue);
+    }
     ThreadContext.put(flagsKey, "application flags");
     AtomicReference<Object> eventSpanValue = new AtomicReference<>();
     AbstractAppender appender =
@@ -51,7 +60,6 @@ class LibraryLog4j2Test extends Log4j2Test {
             eventSpanValue.set(event.getContextData().getValue(spanKey));
           }
         };
-    Logger logger = (Logger) LogManager.getLogger("TestLogger");
     appender.start();
     logger.addAppender(appender);
     try {
@@ -63,12 +71,12 @@ class LibraryLog4j2Test extends Log4j2Test {
                 return Span.current();
               });
 
-      assertThat(eventSpanValue.get()).isSameAs(spanValue);
+      assertThat(eventSpanValue.get()).isEqualTo(spanValue);
       assertThat(ListAppender.get().getEvents())
           .satisfiesExactly(event -> {
             Map<?, ?> data = event.getContextData();
             assertThat(data.get(traceKey)).isEqualTo(span.getSpanContext().getTraceId());
-            assertThat(data.get(spanKey)).isEqualTo("123");
+            assertThat(data.get(spanKey)).isEqualTo(spanValue.toString());
             assertThat(data.get(flagsKey)).isEqualTo("application flags");
           });
     } finally {
