@@ -17,8 +17,9 @@ import org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement;
  * Publishes an operation's completion under its selected context while retaining the original
  * future as the cancellation target.
  *
- * <p>Cancelling dependent stages does not cancel the source. Cancellation returns true only if the
- * returned future is cancelled; it does not wait for a completion hook already running elsewhere.
+ * <p>To request cancellation of the source, call {@code cancel} on the future returned by {@code
+ * wrap}, not on a stage derived from it. A return value of {@code true} means the returned future
+ * is cancelled. The completion hook may still be running on another thread.
  *
  * <p>This class is internal and is hence not for public use. Its APIs are unstable and can change
  * at any time.
@@ -26,10 +27,6 @@ import org.codehaus.mojo.animal_sniffer.IgnoreJRERequirement;
 // CompletableFuture is available in Java 8, but not on older Android runtimes.
 @IgnoreJRERequirement
 public final class CompletableFutureBridge {
-
-  public static <T> CompletableFuture<T> wrap(CompletableFuture<T> source, Context callerContext) {
-    return wrap(source, callerContext, (value, error) -> {});
-  }
 
   /**
    * Runs the hook once before the source completion handler publishes its outcome. Successful
