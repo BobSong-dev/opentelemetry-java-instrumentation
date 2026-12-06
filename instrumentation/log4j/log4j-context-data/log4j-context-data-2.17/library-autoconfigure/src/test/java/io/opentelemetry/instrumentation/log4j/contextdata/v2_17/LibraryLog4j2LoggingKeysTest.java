@@ -21,8 +21,7 @@ class LibraryLog4j2LoggingKeysTest extends Log4j2LoggingKeysTest {
   }
 
   @Test
-  void preservesApplicationSpanAndFlags() {
-    LibraryLog4j2Test.assertSpanAndFlagsPreserved(
-        testing, "trace_id_test", "span_id_test", "trace_flags_test");
+  void partialCorrelationKeys() {
+    CorrelationKeysTest.assertPartialKeys(testing, false, true);
   }
 }

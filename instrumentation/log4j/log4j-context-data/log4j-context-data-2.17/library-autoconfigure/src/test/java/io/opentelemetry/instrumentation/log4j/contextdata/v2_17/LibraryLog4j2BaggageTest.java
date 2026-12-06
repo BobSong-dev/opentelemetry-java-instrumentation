@@ -53,4 +53,9 @@ class LibraryLog4j2BaggageTest extends Log4j2BaggageTest {
       ThreadContext.clearAll();
     }
   }
+
+  @Test
+  void partialCorrelationKeys() {
+    CorrelationKeysTest.assertPartialKeys(testing, true, false);
+  }
 }
