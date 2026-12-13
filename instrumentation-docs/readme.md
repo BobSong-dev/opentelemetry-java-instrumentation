@@ -81,6 +81,18 @@ names. A full-suite `testReceiveSpansDisabled` may document default telemetry; a
 regression task does not. Keep regression tasks in `check`, but omit them from the collection script.
 Keep `metadataConfig` labels on the tasks that document non-default telemetry.
 
+In a plain-library test task, check the builder settings of each test that feeds the collector.
+For example, collecting spans from `MongoTelemetryBuilder.setCaptureQueryText(true)` alongside
+default spans would put `db.query.text` under `when: default`. To document this opt-in, collect it
+in a separate task labeled with the builder call.
+
+For a regression test that shares the task but should keep its spans out of the catalog, register
+the SDK's `io.opentelemetry.sdk.testing.junit5.OpenTelemetryExtension` if the library accepts its
+own `OpenTelemetry` instance. Pass `getOpenTelemetry()` from the extension to the builder and assert
+on `getSpans()` after export completes. See `MongoConfiguredTargetTest` and
+`OpenTelemetryDriverQuerySanitizationTest`. If the test cannot isolate its telemetry or needs a
+different JVM, run it in a separate regression task.
+
 When a feature supports distinct telemetry emission modes, collect its DEFAULT profile and
 each supported non-default profile in separate test JVMs. The following schematic example adds
 a PREVIEW profile without changing the default test JVM. Substitute the feature's actual supported
